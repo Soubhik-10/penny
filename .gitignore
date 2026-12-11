@@ -1,0 +1,21 @@
+# Public source only. Everything else in the working app folder stays local.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/source/
+!/packaging/
+!/scripts/
+!/.github/
+!/assets/
+
+**/bin/
+**/obj/
+**/.vs/
+**/Data/
+**/PreviewData/
+**/ledger*.json*
+**/before-*.json
+*.user
+*.suo
+*.pdb
