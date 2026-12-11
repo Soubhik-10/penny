@@ -3,6 +3,7 @@ name: Build
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -35,3 +36,32 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PENNY_TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download and verify release files
+        shell: bash
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name penny-win-x64 --dir artifacts
+          cd artifacts
+          sha256sum -c SHA256SUMS.txt
+          test "$(unzip -Z1 Penny-portable-win-x64.zip)" = 'Penny.exe'
+      - name: Publish installer and portable app
+        shell: bash
+        run: |
+          gh release create "$PENNY_TAG" \
+            artifacts/Penny-Setup.exe artifacts/Penny-portable-win-x64.zip artifacts/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Penny ${PENNY_TAG#v}" --notes-file packaging/RELEASE.md --latest

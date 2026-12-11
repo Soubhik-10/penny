@@ -52,4 +52,4 @@ dotnet publish source/Penny.csproj -c Release -r win-x64 --self-contained true \
 
 `bash scripts/build-release.sh` builds the portable ZIP and installer using 7-Zip and Inno Setup 6.3 or later. Set `PENNY_ISCC` if the compiler is installed elsewhere. Pass `--portable-only` to skip the installer.
 
-GitHub Actions runs the checks and builds both downloads for each push to `main` and pull request. No live data is used during builds.
+GitHub Actions runs the checks and builds both downloads for each push to `main` and pull request. Push a version tag matching `source/Penny.csproj` (for example, `v1.2.0`) to publish verified installer and portable downloads. No live data is used during builds.

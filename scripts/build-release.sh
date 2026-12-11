@@ -4,6 +4,12 @@ set -euo pipefail
 penny_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$penny_root"
 
+penny_version="$(sed -n 's:.*<Version>\([^<]*\)</Version>.*:\1:p' source/Penny.csproj)"
+if [[ "${GITHUB_REF_TYPE:-}" == 'tag' && "${GITHUB_REF_NAME:-}" != "v$penny_version" ]]; then
+  printf '%s\n' 'The release tag must match the version in source/Penny.csproj.' >&2
+  exit 1
+fi
+
 dotnet run --project source/Checks/Penny.Checks.csproj -c Release
 dotnet publish source/Penny.csproj -c Release -r win-x64 --self-contained true \
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
@@ -30,7 +36,6 @@ if [[ -z "$penny_iscc" ]]; then
   exit 1
 fi
 
-penny_version="$(sed -n 's:.*<Version>\([^<]*\)</Version>.*:\1:p' source/Penny.csproj)"
 MSYS_NO_PATHCONV=1 "$penny_iscc" "/DAppVersion=$penny_version" \
   "/DPublishDir=$(cygpath -w "$penny_root/artifacts/publish")" \
   "$(cygpath -w "$penny_root/packaging/Penny.iss")"
