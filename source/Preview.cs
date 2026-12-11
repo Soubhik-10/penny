@@ -107,6 +107,23 @@ public partial class MainWindow
         Check(reportSnapshot == null && reportError!.Visibility == Visibility.Visible && reportResults!.Children.Count == 0, "Invalid report range shows an error without stale statistics");
         reportFromPicker.SelectedDate = DateTime.Today; UpdateReport();
         Check(reportDataBefore == System.Text.Json.JsonSerializer.Serialize(Data, Store.JsonOptions), "Report filters and drilldown leave the ledger unchanged");
+        var calendarEntries = Data.Entries;
+        var calendarAccount = Data.Accounts[0].Id;
+        var calendarIncome = new Entry { Title = "Calendar income", Kind = EntryKind.Income, Amount = 1000, Date = DateTime.Today, AccountId = calendarAccount };
+        Data.Entries = [calendarIncome,
+            new() { Title = "Calendar expense", Kind = EntryKind.Expense, Amount = 200, Date = DateTime.Today, AccountId = calendarAccount },
+            new() { Title = "Calendar transfer", Kind = EntryKind.Transfer, Amount = 350, Date = DateTime.Today, AccountId = calendarAccount, ToAccountId = Data.Accounts[1].Id },
+            new() { Title = "Calendar correction", Kind = EntryKind.Adjustment, Amount = 900, Date = DateTime.Today, AccountId = calendarAccount }];
+        void CheckDayTotal(string expected, string color)
+        {
+            Navigate("Calendar"); UpdateLayout();
+            var day = Descendants<Button>(body).Single(b => System.Windows.Automation.AutomationProperties.GetName(b).StartsWith($"{DateTime.Today:dd MMMM yyyy},"));
+            Check(Descendants<TextBlock>(day).Any(t => t.Text == expected && t.Foreground.ToString() == UI.Brush(color).ToString()), "Calendar daily net and colour: " + expected);
+        }
+        CheckDayTotal("+" + UI.Money(Data, 800), UI.Green);
+        Data.Entries.Remove(calendarIncome); CheckDayTotal("−" + UI.Money(Data, 200), UI.Red);
+        calendarIncome.Amount = 200; Data.Entries.Add(calendarIncome); CheckDayTotal(UI.Money(Data, 0), UI.Muted);
+        Data.Entries = calendarEntries;
         Navigate("Calendar"); UpdateLayout();
         int dates = Descendants<Button>(body).Count(b => System.Windows.Automation.AutomationProperties.GetName(b).Contains("transactions"));
         Check(dates is >= 28 and <= 42, "Whole calendar grid exposes each date and its details");

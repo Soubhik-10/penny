@@ -1,3 +1,7 @@
+## Changed in 1.2.1
+
+Calendar day totals now show income minus expenses, with positive totals in green and negative totals in red. Transfers and balance corrections do not affect this total.
+
 ## Install
 
 - **Penny-Setup.exe** installs for the current user and adds a Start menu shortcut. No administrator account or separate .NET installation is required.

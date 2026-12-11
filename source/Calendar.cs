@@ -49,11 +49,15 @@ public partial class MainWindow
             bool missing = current && !beforeStart && date.Date <= DateTime.Today && !Ledger.HasFilledDay(Data, date);
             var dayItems = current ? items.Where(e => e.Date.Date == date).ToList() : [];
             decimal spent = dayItems.Where(e => e.Kind == EntryKind.Expense).Sum(e => e.Amount);
+            decimal net = dayItems.Where(e => e.Kind == EntryKind.Income).Sum(e => e.Amount) - spent;
+            string dayTotal = dayItems.Any(e => e.Kind is EntryKind.Income or EntryKind.Expense)
+                ? (net > 0 ? "+" : net < 0 ? "−" : "") + Money(Data, Math.Abs(net)) : "";
             var contents = new Grid(); contents.RowDefinitions.Add(new() { Height = new(22) }); contents.RowDefinitions.Add(new());
             var dayNumber = Text(date.Day.ToString(), 12, today ? "#FFFFFF" : current ? Ink : "#ABABBD", today ? FontWeights.Bold : FontWeights.SemiBold);
             dayNumber.HorizontalAlignment = HorizontalAlignment.Center;
             var dayBadge = new Border { Width = 23, Height = 22, CornerRadius = new(7), Background = today ? Brush(Accent) : Brushes.Transparent, Child = dayNumber, HorizontalAlignment = HorizontalAlignment.Left };
-            var totalText = Text(spent == 0 ? "" : "−" + Money(Data, spent), 9, date > DateTime.Today ? Muted : "#AD5A6B", FontWeights.SemiBold);
+            var totalText = Text(dayTotal, 9, date > DateTime.Today ? Muted : net > 0 ? Green : net < 0 ? Red : Muted, FontWeights.SemiBold);
+            totalText.ToolTip = "Daily net · income minus expenses";
             totalText.HorizontalAlignment = HorizontalAlignment.Right; totalText.Margin = new(isStart ? 64 : 24, 0, 0, 0); totalText.TextWrapping = TextWrapping.NoWrap; totalText.TextTrimming = TextTrimming.CharacterEllipsis;
             var dayHeader = new Grid(); dayHeader.Children.Add(totalText); dayHeader.Children.Add(dayBadge); contents.Children.Add(dayHeader);
             if (isStart) { var marker = Text("START", 8, Accent, FontWeights.Bold); marker.HorizontalAlignment = HorizontalAlignment.Left; marker.Margin = new(28, 0, 0, 0); dayHeader.Children.Add(marker); }
@@ -81,7 +85,6 @@ public partial class MainWindow
                 if (chips.Count == 2) chips[1].Visibility = visible == 1 ? Visibility.Collapsed : Visibility.Visible;
                 int hidden = Math.Max(0, dayItems.Count - visible);
                 more.Text = $"+ {hidden} more"; more.Visibility = hidden > 0 && button.ActualHeight >= 71 ? Visibility.Visible : Visibility.Collapsed;
-                totalText.Text = hidden > 0 && button.ActualHeight < 71 ? $"+{hidden} more" : spent == 0 ? "" : "−" + Money(Data, spent);
             };
             Name(button, $"{date:dd MMMM yyyy}, {dayItems.Count} transactions");
             button.Click += (_, _) =>
