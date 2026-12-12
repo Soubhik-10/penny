@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Penny</AssemblyName>
     <RootNamespace>Penny</RootNamespace>
-    <Version>1.2.1</Version>
+    <Version>1.3.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>../assets/penny.ico</ApplicationIcon>
     <DefaultItemExcludes>$(DefaultItemExcludes);Checks/**</DefaultItemExcludes>

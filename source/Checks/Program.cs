@@ -52,6 +52,11 @@ Equal(1169.80m, Ledger.Balance(ledger, ledger.Accounts[1], janEnd), "Savings bal
 Equal(6289.45m, Ledger.Total(ledger, janEnd), "Combined balance");
 Equal(200.55m, Ledger.Spent(ledger, jan), "Transfers and adjustments excluded from expenses");
 Equal(5119.65m, Ledger.CarryIn(ledger, ledger.Accounts[0], jan.AddMonths(1)), "Automatic prior balance");
+var history = Ledger.PostedBalances(ledger, janEnd);
+Equal(new BalanceChange(5879.65m, 5129.65m), history[transfer.Id].Account, "Transfer debits the sender");
+Equal(new BalanceChange(419.80m, 1169.80m), history[transfer.Id].Recipient!.Value, "Transfer credits the recipient");
+Equal(new BalanceChange(5129.65m, 5119.65m), history[ledger.Entries[4].Id].Account, "Signed correction after transfer");
+Equal(false, history.ContainsKey(ledger.Entries.Last().Id), "Future income has no posted balance");
 ledger.Entries.Remove(transfer);
 Equal(5869.65m, Ledger.Balance(ledger, ledger.Accounts[0], janEnd), "Deleting transfer restores source");
 Equal(419.80m, Ledger.Balance(ledger, ledger.Accounts[1], janEnd), "Deleting transfer restores receiver");
@@ -60,6 +65,22 @@ Add(ledger, EntryKind.Adjustment, correction, janEnd);
 Equal(bankActual, Ledger.Balance(ledger, ledger.Accounts[0], janEnd), "Reconciliation matches bank");
 Equal(200.55m, Ledger.Spent(ledger, jan), "Reconciliation does not change spending");
 Ledger.Validate(ledger);
+
+// Backdated entries change later balances even when the displayed month excludes them.
+var nextMonth = jan.AddMonths(1);
+var later = ledger.Entries.Single(e => e.Date == nextMonth);
+later.CreatedAt = nextMonth.AddHours(10);
+var earlier = Add(ledger, EntryKind.Expense, 1.25m, nextMonth);
+earlier.CreatedAt = nextMonth.AddHours(9);
+var backdated = Add(ledger, EntryKind.Income, 10, janEnd);
+history = Ledger.PostedBalances(ledger, nextMonth);
+Equal(new BalanceChange(5810, 5808.75m), history[earlier.Id].Account, "Opening includes corrections, deletion and backdated income");
+Equal(new BalanceChange(5808.75m, 6808.75m), history[later.Id].Account, "Same-day balance follows creation time");
+backdated.Amount = 20;
+Equal(6818.75m, Ledger.PostedBalances(ledger, nextMonth)[later.Id].Account.After, "Historical edits recalculate later months");
+earlier.CreatedAt = later.CreatedAt;
+var tied = Ledger.InMonth(ledger, nextMonth, today: nextMonth);
+Equal(Ledger.Balance(ledger, ledger.Accounts[0], nextMonth), Ledger.PostedBalances(ledger, nextMonth)[tied.First().Id].Account.After, "Tied timestamps follow the visible ledger order");
 
 // Dates, scheduling, account/category constraints, and independent monthly budgets.
 var dates = Fresh(); dates.Accounts[0].OpeningDate = jan;

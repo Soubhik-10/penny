@@ -39,6 +39,9 @@ public partial class MainWindow : Window
     private ComboBox? accountFilter, kindFilter;
     private string query = "", accountId = "All accounts", kindName = "All types";
     private List<Entry> visibleEntries = [];
+    private Dictionary<string, EntryBalances>? postedBalances;
+    private EntryBalances? BalancesFor(Entry entry) =>
+        (postedBalances ??= Ledger.PostedBalances(Data, DateTime.Today)).GetValueOrDefault(entry.Id);
 
     public MainWindow(Store store, BudgetData data, bool demo)
     {
@@ -156,7 +159,7 @@ public partial class MainWindow : Window
             var button = new Button { Content = content, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new(17, 13, 17, 13), Margin = new(0, 0, 0, 5), BorderThickness = new(0), Background = page == name ? Brush(ThemeManager.Current.SidebarSelected) : Brushes.Transparent };
             Name(button, name); button.Click += (_, _) => Navigate(name); navigation.Children.Add(button);
         }
-        body.Children.Clear(); ledgerRows = null; searchBox = null;
+        body.Children.Clear(); ledgerRows = null; searchBox = null; postedBalances = null;
         switch (page)
         {
             case "Overview": Overview(); break;
@@ -312,7 +315,7 @@ public partial class MainWindow : Window
 
     private void Transactions()
     {
-        Heading("Transactions", "Income, expenses, transfers and balance corrections.", Quiet("Export CSV  ↗", ExportCsv));
+        Heading("Transactions", "Balances include all posted entries, even when filters are active.", Quiet("Export CSV  ↗", ExportCsv));
         var quick = Row(Button("💼  Salary / income", Salary), Space(9), Button("⇄  Transfer", () => EntryDialog(initialKind: EntryKind.Transfer)), Space(9), Button("＋  Expense", () => EntryDialog()));
         body.Children.Add(Between(quick, Button("▦  Columns", ColumnsDialog))); body.Children.Add(Gap(18));
         if (Data.AmountColors) { body.Children.Add(Row(Pill("●  Income", Green, "#E9F5F0"), Space(8), Pill("●  Expense", Red, "#FBEFF1"), Space(12), Text("Pale → deep: smaller → larger amounts within each type this month. Transfers stay neutral.", 11, Muted))); body.Children.Add(Gap(14)); }
@@ -338,8 +341,16 @@ public partial class MainWindow : Window
             (string.IsNullOrWhiteSpace(query) || string.Join(" ", e.Title, e.Notes, Data.Categories.FirstOrDefault(c => c.Id == e.CategoryId)?.Name,
                 Data.Accounts.First(a => a.Id == e.AccountId).Name, Data.Accounts.FirstOrDefault(a => a.Id == e.ToAccountId)?.Name, string.Join(" ", e.Fields.Values), string.Join(" ", e.Items.Select(i => i.Name))).Contains(query, StringComparison.OrdinalIgnoreCase))).ToList();
         ledgerRows.Children.Clear();
-        var total = visibleEntries.Where(e => e.Date.Date <= DateTime.Today).Sum(e => e.Kind == EntryKind.Income ? e.Amount : e.Kind == EntryKind.Expense ? -e.Amount : 0);
-        ledgerRows.Children.Add(Between(Text($"{visibleEntries.Count} transaction{(visibleEntries.Count == 1 ? "" : "s")} · {month:MMMM yyyy}", 13, Ink, FontWeights.SemiBold), Text($"Net income − spending: {Money(Data, total)}", 11, Muted)));
+        var posted = visibleEntries.Where(e => e.Date.Date <= DateTime.Today).ToList();
+        decimal income = posted.Where(e => e.Kind == EntryKind.Income).Sum(e => e.Amount);
+        decimal spent = posted.Where(e => e.Kind == EntryKind.Expense).Sum(e => e.Amount);
+        var count = Row(Text($"{visibleEntries.Count} transaction{(visibleEntries.Count == 1 ? "" : "s")} · {month:MMM yyyy}", 13, Ink, FontWeights.SemiBold));
+        if (accountId != "All accounts" || kindName != "All types" || query.Length > 0)
+            count.Children.Add(Quiet("Clear filters", () => { query = ""; accountId = "All accounts"; kindName = "All types"; Render(); }));
+        var totals = Row(Pill("Income  " + Money(Data, income), "#176C54", "#E9F5F0"), Space(8),
+            Pill("Spent  " + Money(Data, spent), "#A53B50", "#FBEFF1"), Space(8), Pill("Net  " + Money(Data, income - spent)));
+        totals.ToolTip = "Matching posted income and expenses. Transfers and balance corrections are excluded.";
+        ledgerRows.Children.Add(Between(count, totals));
         ledgerRows.Children.Add(Gap(13));
         if (visibleEntries.Count == 0) { ledgerRows.Children.Add(Empty("No transactions", "Change the month or filters, or add a transaction.", "＋  Add transaction", () => EntryDialog())); return; }
         ledgerRows.Children.Add(LedgerTable());
@@ -506,14 +517,27 @@ public partial class MainWindow : Window
         if (picker.ShowDialog(this) != true) return;
         if (Path.GetFullPath(picker.FileName).Equals(Path.GetFullPath(store.FilePath), StringComparison.OrdinalIgnoreCase) || Path.GetFullPath(picker.FileName).Equals(Path.GetFullPath(store.FilePath + ".bak"), StringComparison.OrdinalIgnoreCase))
         { MessageBox.Show("Choose a separate CSV file for the export.", "Export transactions"); return; }
+        File.WriteAllLines(picker.FileName, TransactionCsvLines(), new UTF8Encoding(true)); Notify($"{visibleEntries.Count} transactions exported");
+    }
+
+    private IEnumerable<string> TransactionCsvLines()
+    {
         static string Cell(string value)
         {
             if (value.TrimStart().StartsWith('=') || value.TrimStart().StartsWith('+') || value.TrimStart().StartsWith('-') || value.TrimStart().StartsWith('@')) value = "'" + value;
             return "\"" + value.Replace("\"", "\"\"") + "\"";
         }
-        var lines = new List<string> { $"Date,Title,Type,Amount ({Data.Currency}),Account,To account,Category,Status,Notes,Items" + string.Concat(Data.CustomColumns.Select(c => "," + Cell(c.Name))) };
+        string balanceFields = Data.HideBalanceChanges ? "" : ",Balance before,Balance after,To account before,To account after";
+        yield return $"Date,Title,Type,Amount ({Data.Currency}),Account,To account,Category,Status,Notes,Items" + balanceFields + string.Concat(Data.CustomColumns.Select(c => "," + Cell(c.Name)));
         foreach (var e in visibleEntries)
-            lines.Add(string.Join(",", e.Date.ToString("yyyy-MM-dd"), Cell(e.Title), e.Kind.ToString(), e.Amount.ToString(CultureInfo.InvariantCulture), Cell(Data.Accounts.First(a => a.Id == e.AccountId).Name), Cell(Data.Accounts.FirstOrDefault(a => a.Id == e.ToAccountId)?.Name ?? ""), Cell(Data.Categories.FirstOrDefault(c => c.Id == e.CategoryId)?.Name ?? ""), e.Date.Date > DateTime.Today ? "Scheduled" : "Posted", Cell(e.Notes), Cell(string.Join("; ", e.Items.Select(i => $"{i.Name}: {Number(i.Quantity)} x {Number(i.UnitPrice)} = {Number(i.Total)}")))) + string.Concat(Data.CustomColumns.Select(c => "," + Cell(e.Fields.GetValueOrDefault(c.Id) ?? ""))));
-        File.WriteAllLines(picker.FileName, lines, new UTF8Encoding(true)); Notify($"{visibleEntries.Count} transactions exported");
+        {
+            var balances = BalancesFor(e);
+            string values = Data.HideBalanceChanges ? "" : FormattableString.Invariant($",{balances?.Account.Before},{balances?.Account.After},{balances?.Recipient?.Before},{balances?.Recipient?.After}");
+            yield return string.Join(",", e.Date.ToString("yyyy-MM-dd"), Cell(e.Title), e.Kind.ToString(), Number(e.Amount),
+                Cell(Data.Accounts.First(a => a.Id == e.AccountId).Name), Cell(Data.Accounts.FirstOrDefault(a => a.Id == e.ToAccountId)?.Name ?? ""),
+                Cell(Data.Categories.FirstOrDefault(c => c.Id == e.CategoryId)?.Name ?? ""), balances == null ? "Scheduled" : "Posted",
+                Cell(e.Notes), Cell(string.Join("; ", e.Items.Select(i => $"{i.Name}: {Number(i.Quantity)} x {Number(i.UnitPrice)} = {Number(i.Total)}"))))
+                + values + string.Concat(Data.CustomColumns.Select(c => "," + Cell(e.Fields.GetValueOrDefault(c.Id) ?? "")));
+        }
     }
 }

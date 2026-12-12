@@ -292,6 +292,7 @@ public partial class MainWindow
     {
         FormWindow f = null!; TextBox newName = null!;
         var selected = new Dictionary<string, CheckBox>(); var names = new Dictionary<string, TextBox>();
+        var balances = new CheckBox { Content = "Balance before and after (table and CSV)", IsChecked = !Data.HideBalanceChanges, Margin = new(0, 0, 0, 13) };
         f = new(this, "Transaction columns", "Choose visible columns. Title, amount and actions stay visible.", "Save columns", () =>
         {
             var newLabel = newName.Text.Trim();
@@ -303,6 +304,7 @@ public partial class MainWindow
             Commit(() =>
             {
                 Data.VisibleColumns = selected.Where(x => x.Value.IsChecked == true).Select(x => x.Key).ToList();
+                Data.HideBalanceChanges = balances.IsChecked != true;
                 foreach (var c in Data.CustomColumns) c.Name = updatedNames[c.Id];
                 if (newLabel.Length > 0)
                 {
@@ -315,6 +317,7 @@ public partial class MainWindow
             var check = new CheckBox { Content = key, IsChecked = Data.VisibleColumns.Contains(key), Margin = new(0, 0, 0, 13) };
             selected[key] = check; f.Body.Children.Add(check);
         }
+        f.Body.Children.Add(balances);
         if (Data.CustomColumns.Count > 0) { f.Body.Children.Add(Divider()); f.Hint("Custom columns · uncheck to hide, edit the name to rename."); }
         foreach (var c in Data.CustomColumns)
         {

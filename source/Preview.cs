@@ -177,6 +177,12 @@ public partial class MainWindow
         Check(Data.Goals.Last().Saved == 2500, "Savings goal form persists progress");
         Navigate("Transactions"); searchBox!.Text = "Neighbourhood shop";
         Check(visibleEntries.Count == 1 && visibleEntries[0].Id == expense.Id, "Search includes custom field values");
+        searchBox.Text = "UI transfer"; UpdateLayout();
+        var amounts = Descendants<TextBlock>(ledgerRows!).Select(t => t.Text).ToHashSet();
+        Check(visibleEntries.Count == 1 && new[] { beforeSource, beforeSource - 250, beforeDestination, beforeDestination + 250 }.All(n => amounts.Contains(UI.Money(Data, n))),
+            "Filtered transfer shows both account balances before and after");
+        Check(TransactionCsvLines().Last().Contains(FormattableString.Invariant($",{beforeSource},{beforeSource - 250},{beforeDestination},{beforeDestination + 250},")),
+            "Filtered CSV carries the same transfer balances");
         searchBox.Text = ""; Capture("custom-columns.png", this);
         bool beforeMode = Data.AmountColors; colourModeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(Data.AmountColors != beforeMode && store.Load().AmountColors == Data.AmountColors, "Colour toggle persists across restarts");
@@ -213,6 +219,8 @@ public partial class MainWindow
         }
         Navigate("Overview"); Width = 1060; Height = 760; UpdateLayout(); Capture("compact-layout.png", this);
         Check(ActualWidth >= 1060, "Compact desktop layout renders");
+        Navigate("Transactions"); Capture("compact-transactions.png", this);
+        Check(Descendants<ScrollViewer>(ledgerRows!).Single().ScrollableWidth == 0 && Descendants<TextBlock>(ledgerRows!).Any(t => t.Text == "BALANCE BEFORE"), "Compact ledger fits both balance columns");
         month = new DateTime(2026, 3, 1); Navigate("Calendar"); Capture("calendar-six-weeks.png", this);
         Check(Descendants<Button>(body).Count(b => System.Windows.Automation.AutomationProperties.GetName(b).Contains("transactions")) == 42, "Six-week month fits a complete calendar grid");
         Navigate("Reports"); Capture("reports-compact.png", this);

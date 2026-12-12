@@ -14,6 +14,7 @@ Both downloads are for Windows x64 and start with empty accounts. Release builds
 
 - Two bank accounts, opening balances, reconciliation and transfers.
 - Dated income and expenses, recurring schedules and itemised purchases.
+- Account balances before and after each posted transaction, including both accounts for transfers.
 - Saved purchase items with fixed prices or a price entered each time.
 - Monthly calendar with transaction details and no-expense check-ins.
 - Category reports for custom date ranges, account filters and CSV exports.
@@ -23,6 +24,8 @@ Both downloads are for Windows x64 and start with empty accounts. Release builds
 - Local JSON backups and restore.
 
 Select a theme in **Settings → App theme**. Theme preferences are saved locally; category colours and income / expense indicators keep their own meaning.
+
+In **Transactions**, entries on the same date follow the order they were recorded. Search and filters change the income, spending and net totals. Each row's balances include all earlier posted entries. Scheduled entries show dashes until they post. Use **Columns** to hide balances in the table and CSV export.
 
 ## Data
 

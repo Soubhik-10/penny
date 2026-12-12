@@ -1,6 +1,8 @@
-## Changed in 1.2.1
+## Changed in 1.3.0
 
-Calendar day totals now show income minus expenses, with positive totals in green and negative totals in red. Transfers and balance corrections do not affect this total.
+Transactions now show each account's balance before and after a posted entry. Transfers show both accounts. Filters update income, spending and net totals while preserving the full balance history.
+
+Calendar details and transaction exports include the same balances. To omit balances from the table and CSV, open Transactions → Columns and clear **Balance before and after**.
 
 ## Install
 

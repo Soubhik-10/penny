@@ -100,14 +100,33 @@ public partial class MainWindow
         body.Children.Add(Text($"{posted.Count} posted · {scheduled.Count} planned / scheduled    ·    ↻ Recurring forecast    ·    Future entries are excluded from posted balances and totals.", 10.5, Muted));
     }
 
+    private string BalanceText(BankAccount account, BalanceChange change) =>
+        $"{account.Name}   {Money(Data, change.Before)} → {Money(Data, change.After)}";
+
+    private void AddBalanceDetails(StackPanel panel, Entry entry)
+    {
+        if (BalancesFor(entry) is not { } balances) return;
+        panel.Children.Add(Gap(10));
+        panel.Children.Add(Label("Balance before → after"));
+        void Add(string id, BalanceChange change)
+        {
+            panel.Children.Add(Gap(4));
+            panel.Children.Add(Text(BalanceText(Data.Accounts.First(a => a.Id == id), change), 12, Ink, FontWeights.SemiBold));
+        }
+        Add(entry.AccountId, balances.Account);
+        if (balances.Recipient is { } recipient) Add(entry.ToAccountId!, recipient);
+    }
+
     private ToolTip EntryTooltip(Entry e)
     {
         var category = Data.Categories.FirstOrDefault(c => c.Id == e.CategoryId);
         var a = Data.Accounts.First(a => a.Id == e.AccountId);
         string status = e.Id.StartsWith("planned:") ? "Recurring forecast" : e.Date.Date > DateTime.Today ? "Scheduled entry" : "Posted";
         var p = Stack(Text(e.Title, 14, Ink, FontWeights.SemiBold), Gap(6), Text($"{e.Date:dd MMM yyyy} · {status}", 11, Muted), Gap(9),
-            Text($"{category?.Icon ?? (e.Kind == EntryKind.Transfer ? "⇄" : "≋")}  {category?.Name ?? e.Kind.ToString()} · {Money(Data, e.Amount)}", 13, e.Kind == EntryKind.Income ? Green : e.Kind == EntryKind.Expense ? Red : Accent, FontWeights.SemiBold), Gap(6),
-            Text(a.Name + (e.Kind == EntryKind.Transfer ? " → " + Data.Accounts.First(a => a.Id == e.ToAccountId).Name : ""), 11, Muted));
+            Text($"{category?.Icon ?? (e.Kind == EntryKind.Transfer ? "⇄" : "≋")}  {category?.Name ?? e.Kind.ToString()} · {Money(Data, e.Amount)}", 13, e.Kind == EntryKind.Income ? Green : e.Kind == EntryKind.Expense ? Red : Accent, FontWeights.SemiBold));
+        if (e.Date.Date > DateTime.Today)
+            p.Children.Add(Text(a.Name + (e.Kind == EntryKind.Transfer ? " → " + Data.Accounts.First(a => a.Id == e.ToAccountId).Name : ""), 11, Muted));
+        else AddBalanceDetails(p, e);
         if (!string.IsNullOrWhiteSpace(e.Notes)) { p.Children.Add(Gap(8)); p.Children.Add(Text(e.Notes, 11)); }
         foreach (var item in e.Items) { p.Children.Add(Gap(5)); p.Children.Add(Text($"{item.Name} · {Number(item.Quantity)} × {Money(Data, item.UnitPrice)} = {Money(Data, item.Total)}", 11)); }
         foreach (var field in Data.CustomColumns.Where(c => !string.IsNullOrWhiteSpace(e.Fields.GetValueOrDefault(c.Id)))) { p.Children.Add(Gap(4)); p.Children.Add(Text(field.Name + ": " + e.Fields[field.Id], 11, Muted)); }
@@ -141,12 +160,13 @@ public partial class MainWindow
             else { var complete = Button("No expenses / mark day complete", () => { CheckIn(date); f.Close(); }); complete.Margin = new(0, 0, 0, 14); f.Body.Children.Add(complete); }
         }
         if (entries.Count == 0) f.Hint("No entries for this day. Add a dated income, expense or transfer.");
-        foreach (var item in entries)
+        foreach (var item in entries.OrderBy(e => e.CreatedAt).ThenBy(e => e.Id, StringComparer.Ordinal))
         {
             var e = item; bool forecast = e.Id.StartsWith("planned:");
             var a = Data.Accounts.First(a => a.Id == e.AccountId);
             var c = Data.Categories.FirstOrDefault(c => c.Id == e.CategoryId);
             var detail = Stack(Text($"{c?.Icon ?? (e.Kind == EntryKind.Transfer ? "⇄" : "≋")}  {e.Title}", 14, Ink, FontWeights.SemiBold), Gap(5), Text($"{a.Name} · {c?.Name ?? e.Kind.ToString()}", 11, Muted), Gap(8), Text(Money(Data, e.Amount), 19, e.Kind == EntryKind.Income ? Green : e.Kind == EntryKind.Expense ? Red : Accent, FontWeights.SemiBold));
+            AddBalanceDetails(detail, e);
             if (forecast) { detail.Children.Add(Gap(5)); detail.Children.Add(Text("↻  Recurring forecast · not posted yet", 10.5, Accent)); }
             if (!string.IsNullOrWhiteSpace(e.Notes)) { detail.Children.Add(Gap(8)); detail.Children.Add(Text(e.Notes, 11, Muted)); }
             foreach (var line in e.Items) { detail.Children.Add(Gap(5)); detail.Children.Add(Text($"{line.Name} · {Number(line.Quantity)} × {Money(Data, line.UnitPrice)} = {Money(Data, line.Total)}", 11)); }

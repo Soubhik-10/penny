@@ -122,6 +122,8 @@ public sealed class BudgetData
     public string Currency { get; set; } = "INR";
     public string UserName { get; set; } = "";
     public bool AmountColors { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HideBalanceChanges { get; set; }
     public string Theme { get; set; } = "Purple";
     public DateTime TrackingStartDate { get; set; } = new(1900, 1, 1);
     public List<string> CheckedDays { get; set; } = [];
@@ -162,6 +164,9 @@ public sealed class BudgetData
     }
 }
 
+public readonly record struct BalanceChange(decimal Before, decimal After);
+public sealed record EntryBalances(BalanceChange Account, BalanceChange? Recipient);
+
 public static class Ledger
 {
     public const decimal MaxMoney = 999_999_999_999m;
@@ -189,6 +194,26 @@ public static class Ledger
             .Sum(e => Effect(e, account.Id));
     }
     public static decimal Total(BudgetData d, DateTime through) => d.Accounts.Sum(a => Balance(d, a, through));
+    // Same-day entries follow the order they were recorded, even after an edit.
+    private static IOrderedEnumerable<Entry> Chronological(IEnumerable<Entry> entries) =>
+        entries.OrderBy(e => e.Date.Date).ThenBy(e => e.CreatedAt).ThenBy(e => e.Id, StringComparer.Ordinal);
+
+    public static Dictionary<string, EntryBalances> PostedBalances(BudgetData data, DateTime through)
+    {
+        var running = data.Accounts.ToDictionary(a => a.Id, a => a.OpeningBalance);
+        var changes = new Dictionary<string, EntryBalances>();
+        foreach (var entry in Chronological(data.Entries.Where(e => e.Date.Date <= through.Date)))
+        {
+            BalanceChange Apply(string accountId)
+            {
+                decimal before = running[accountId];
+                running[accountId] += Effect(entry, accountId);
+                return new(before, running[accountId]);
+            }
+            changes.Add(entry.Id, new(Apply(entry.AccountId), entry.Kind == EntryKind.Transfer ? Apply(entry.ToAccountId!) : null));
+        }
+        return changes;
+    }
     public static decimal CarryIn(BudgetData d, BankAccount account, DateTime month, DateTime? today = null)
     {
         var start = MonthStart(month);
@@ -197,9 +222,9 @@ public static class Ledger
         var cutoff = start.AddDays(-1) < currentDay ? start.AddDays(-1) : currentDay;
         return account.OpeningDate.Date >= start ? account.OpeningBalance : Balance(d, account, cutoff);
     }
-    public static List<Entry> InMonth(BudgetData d, DateTime month, bool postedOnly = true, DateTime? today = null) => d.Entries
-        .Where(e => e.Date.Year == month.Year && e.Date.Month == month.Month && (!postedOnly || e.Date.Date <= (today ?? DateTime.Today).Date))
-        .OrderByDescending(e => e.Date).ThenByDescending(e => e.CreatedAt).ToList();
+    public static List<Entry> InMonth(BudgetData d, DateTime month, bool postedOnly = true, DateTime? today = null) =>
+        Chronological(d.Entries.Where(e => e.Date.Year == month.Year && e.Date.Month == month.Month &&
+            (!postedOnly || e.Date.Date <= (today ?? DateTime.Today).Date))).Reverse().ToList();
     public static decimal Spent(BudgetData d, DateTime month, string? category = null) => InMonth(d, month)
         .Where(e => e.Kind == EntryKind.Expense && (category == null || e.CategoryId == category)).Sum(e => e.Amount);
 
