@@ -85,6 +85,12 @@ public partial class MainWindow
         var afterTheme = Store.Clone(Data); afterTheme.Theme = themeLedger.Theme;
         Check(System.Text.Json.JsonSerializer.Serialize(themeLedger, Store.JsonOptions) == System.Text.Json.JsonSerializer.Serialize(afterTheme, Store.JsonOptions), "Themes only change the appearance preference");
         Commit(() => Data.Theme = originalTheme, "Theme restored");
+        var spending = Reporting.Create(Data, month, Ledger.MonthEnd(month)).Categories(Data, EntryKind.Expense);
+        var rows = Descendants<Button>(body).Where(b => System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("Spending details: ")).ToList();
+        Check(spending.Count > 4 && rows.Select(b => System.Windows.Automation.AutomationProperties.GetName(b))
+            .SequenceEqual(spending.Select(s => $"Spending details: {s.Category.Name}, {UI.Money(Data, s.Total)}")), "Overview shows every spending category and total in order");
+        Exercise(() => rows.Last().RaiseEvent(new RoutedEventArgs(Button.ClickEvent)), "Close",
+            f => Check(Descendants<TextBlock>(f.Body).Any(t => t.Text == spending.Last().Entries.First().Title), "The last spending category opens its transactions"));
         Navigate("Reports");
         var reportDataBefore = System.Text.Json.JsonSerializer.Serialize(Data, Store.JsonOptions);
         reportFromPicker!.SelectedDate = DateTime.Today; reportToPicker!.SelectedDate = DateTime.Today;

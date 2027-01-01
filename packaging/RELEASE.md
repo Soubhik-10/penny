@@ -1,8 +1,6 @@
-## Changed in 1.3.0
+## Changed in 1.3.1
 
-Transactions now show each account's balance before and after a posted entry. Transfers show both accounts. Filters update income, spending and net totals while preserving the full balance history.
-
-Calendar details and transaction exports include the same balances. To omit balances from the table and CSV, open Transactions → Columns and clear **Balance before and after**.
+Overview now shows every category with spending in the selected month, sorted by amount. Each row shows the total and share of spending across both accounts. Select a category to see its transactions and purchase items.
 
 ## Install
 

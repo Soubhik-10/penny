@@ -210,8 +210,7 @@ public partial class MainWindow : Window
             body.Children.Add(Card(welcome, ThemeManager.Current.Soft)); body.Children.Add(Gap(22));
         }
         var flow = Card(Stack(Between(Text("Cash flow", 16, Ink, FontWeights.SemiBold), Row(Pill("●  Income", Green, "#E9F5F0"), Space(7), Pill("●  Spending", Red, "#FBEFF1"))), Gap(3), Text("Last six months", 11, Muted), Gap(8), new CashFlowChart(Data, month) { Height = 165 }));
-        var spending = Card(SpendingBreakdown(spend));
-        body.Children.Add(Columns((flow, 1.3), (spending, 1))); body.Children.Add(Gap(23));
+        var spending = Card(SpendingBreakdown());
         var recent = Stack(Between(Text("Recent activity", 16, Ink, FontWeights.SemiBold), Quiet("View all  →", () => Navigate("Transactions"))), Gap(9));
         foreach (var e in entries.Take(4)) recent.Children.Add(EntryRow(e, compact: true));
         if (entries.Count == 0) recent.Children.Add(Empty("No activity yet", "Your first transaction will appear here."));
@@ -219,7 +218,7 @@ public partial class MainWindow : Window
         var upcomingRules = Data.Rules.Where(r => r.Enabled && (r.EndDate == null || r.NextDate <= r.EndDate)).OrderBy(r => r.NextDate).Take(3).ToList();
         foreach (var r in upcomingRules) upcoming.Children.Add(UpcomingRow(r));
         if (upcomingRules.Count == 0) upcoming.Children.Add(Empty("No recurring transactions", "Add a salary, expense or transfer schedule.", "＋  Add recurring", () => EntryDialog(schedule: true)));
-        body.Children.Add(Columns((Card(recent), 1.3), (Card(upcoming), 1)));
+        body.Children.Add(Columns((Stack(flow, Gap(23), Card(recent)), 1.3), (Stack(spending, Gap(23), Card(upcoming)), 1)));
         body.Children.Add(Gap(18));
         var net = income - spend;
         body.Children.Add(Text($"{(net >= 0 ? "↗" : "↘")}  Net this month: {Money(Data, net)}     ·     Entries after today are scheduled and don't affect posted balances.", 11, Muted));
@@ -234,20 +233,31 @@ public partial class MainWindow : Window
         var amount = Text(Money(Data, balance), 26, a.Color, FontWeights.SemiBold);
         return Card(Stack(top, Gap(15), Between(amount, Quiet("Reconcile  ↗", () => ReconcileDialog(a))), Gap(7), Text(carryText, 11, Muted)), padding: 20);
     }
-    private UIElement SpendingBreakdown(decimal total)
+    private UIElement SpendingBreakdown()
     {
-        var p = Stack(Text("Spending by category", 16, Ink, FontWeights.SemiBold), Gap(3), Text("Both accounts", 11, Muted), Gap(14));
-        var categories = Data.Categories.Where(c => !c.IsIncome).Select(c => (c, amount: Ledger.Spent(Data, month, c.Id))).Where(x => x.amount > 0).OrderByDescending(x => x.amount).ToList();
+        var period = Reporting.Create(Data, month, Ledger.MonthEnd(month));
+        var categories = period.Categories(Data, EntryKind.Expense);
+        var total = period.Expenses;
+        var p = Stack(Text("Spending by category", 16, Ink, FontWeights.SemiBold), Gap(3), Text("Both accounts", 11, Muted), Gap(9));
         if (categories.Count == 0)
         {
             p.Children.Add(Empty("No expenses", "Expenses for the selected month appear here.")); return p;
         }
-        foreach (var (c, amount) in categories.Take(4))
+        foreach (var summary in categories)
         {
-            p.Children.Add(Between(Text($"{c.Icon}  {c.Name}", 12, "#626279"), Text(Money(Data, amount), 12, Ink, FontWeights.SemiBold)));
-            var progress = Progress(amount, total, c.Color, 5); progress.Margin = new(0, 6, 0, 13); p.Children.Add(progress);
+            var c = summary.Category;
+            var amount = Money(Data, summary.Total);
+            var values = Row(Text($"{summary.Share:0.#}%", 11, Muted), Space(10), Text(amount, 12, Ink, FontWeights.SemiBold));
+            var progress = Progress(summary.Total, total, c.Color, 5);
+            progress.Margin = new(0, 5, 0, 0);
+            var row = Quiet("", () => ReportDetails(period, summary));
+            row.Content = Stack(Between(Text($"{c.Icon}  {c.Name}", 12, Ink), values), progress);
+            row.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            row.Padding = new(0, 6, 0, 6);
+            row.ToolTip = "Show transactions and purchase items";
+            Name(row, $"Spending details: {c.Name}, {amount}");
+            p.Children.Add(row);
         }
-        if (categories.Count > 4) p.Children.Add(Text($"+ {categories.Count - 4} other categories", 10, Muted));
         return p;
     }
     private UIElement Empty(string title, string caption, string? label = null, Action? action = null)
